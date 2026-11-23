@@ -31,12 +31,15 @@ export function MatchManager({
   teams,
   seasonId,
   seasonName,
+  now,
 }: {
   matches: AdminMatchDto[];
   competitions: CompetitionDto[];
   teams: TeamDto[];
   seasonId: string;
   seasonName: string;
+  /** Server time, so the played/upcoming split does not depend on the phone's clock. */
+  now: string;
 }) {
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -44,6 +47,17 @@ export function MatchManager({
 
   const pending = matches.filter((m) => m.syncState === 'NEEDS_CONFIRMATION');
   const confirmed = matches.filter((m) => m.syncState === 'CONFIRMED');
+
+  // Played newest first: the match that just ended - the one waiting for a
+  // result - is always the first row, not somewhere in the middle of the season.
+  const nowMs = Date.parse(now);
+  const isPlayed = (m: AdminMatchDto) => m.result !== null || Date.parse(m.kickoffAt) <= nowMs;
+  const played = confirmed
+    .filter(isPlayed)
+    .sort((a, b) => Date.parse(b.kickoffAt) - Date.parse(a.kickoffAt));
+  const upcoming = confirmed
+    .filter((m) => !isPlayed(m))
+    .sort((a, b) => Date.parse(a.kickoffAt) - Date.parse(b.kickoffAt));
 
   return (
     <div className="space-y-5">
@@ -57,9 +71,9 @@ export function MatchManager({
             {pending.map((match) => (
               <li
                 key={match.id}
-                className="flex flex-wrap items-center gap-3 rounded-xl border border-gold/25 bg-gold/5 px-3 py-2.5"
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-gold/25 bg-gold/5 px-3 py-2.5 sm:gap-3"
               >
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                   <span className="block truncate text-sm font-medium text-ink">
                     {match.homeName} – {match.awayName}
                   </span>
@@ -135,127 +149,147 @@ export function MatchManager({
             Nema potvrđenih utakmica. Pokreni sinkronizaciju ili unesi ručno.
           </p>
         ) : (
-          <ul className="space-y-2">
-            {confirmed.map((match) => (
-              <li
-                key={match.id}
-                className={cn(
-                  'rounded-xl border px-3 py-2.5',
-                  match.needsAttention
-                    ? 'border-danger/30 bg-danger/5'
-                    : 'border-white/8 bg-white/3',
-                )}
-              >
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-ink">
-                      {match.homeName} – {match.awayName}
-                      {match.result ? (
-                        <span className="ml-2 tabular font-bold text-ink">
-                          {match.result.homeGoals}:{match.result.awayGoals}
-                        </span>
-                      ) : null}
-                      {match.result?.source === 'MANUAL' ? (
-                        <span className="ml-1.5 text-[10px] uppercase text-gold">ručno</span>
-                      ) : null}
-                    </span>
-                    <span className="text-[11px] text-ink-faint">
-                      {formatDateTime(match.kickoffAt)} · {match.competition.shortName} ·{' '}
-                      {match.predictionCount} prognoza · {LOCK_MESSAGES[match.lockReason]}
-                      {match.manualOverrides.length > 0
-                        ? ` · ručno uređeno: ${match.manualOverrides.join(', ')}`
-                        : ''}
-                    </span>
-                  </span>
+          <div className="space-y-5">
+            {[
+              { title: 'Odigrane', list: played },
+              { title: 'Nadolazeće', list: upcoming },
+            ].map((section) =>
+              section.list.length === 0 ? null : (
+                <section key={section.title}>
+                  <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+                    {section.title} · {section.list.length}
+                  </h3>
+                  <ul className="space-y-2">
+                    {section.list.map((match) => (
+                      <li
+                        key={match.id}
+                        className={cn(
+                          'rounded-xl border px-3 py-2.5',
+                          match.needsAttention
+                            ? 'border-danger/30 bg-danger/5'
+                            : 'border-white/8 bg-white/3',
+                        )}
+                      >
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                          <span className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+                            <span className="block truncate text-sm font-medium text-ink">
+                              {match.homeName} – {match.awayName}
+                              {match.result ? (
+                                <span className="ml-2 tabular font-bold text-ink">
+                                  {match.result.homeGoals}:{match.result.awayGoals}
+                                </span>
+                              ) : null}
+                              {match.result?.source === 'MANUAL' ? (
+                                <span className="ml-1.5 text-[10px] uppercase text-gold">
+                                  ručno
+                                </span>
+                              ) : null}
+                            </span>
+                            <span className="text-[11px] text-ink-faint">
+                              {formatDateTime(match.kickoffAt)} · {match.competition.shortName} ·{' '}
+                              {match.predictionCount} prognoza · {LOCK_MESSAGES[match.lockReason]}
+                              {match.manualOverrides.length > 0
+                                ? ` · ručno uređeno: ${match.manualOverrides.join(', ')}`
+                                : ''}
+                            </span>
+                          </span>
 
-                  <LockControl match={match} />
+                          <LockControl match={match} />
 
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setResultId(resultId === match.id ? null : match.id)}
-                  >
-                    {match.result ? 'Ispravi rezultat' : 'Unesi rezultat'}
-                  </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setResultId(resultId === match.id ? null : match.id)}
+                          >
+                            {match.result ? 'Ispravi rezultat' : 'Unesi rezultat'}
+                          </Button>
 
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setEditingId(editingId === match.id ? null : match.id)}
-                  >
-                    Uredi
-                  </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setEditingId(editingId === match.id ? null : match.id)}
+                          >
+                            Uredi
+                          </Button>
 
-                  <ActionButton
-                    action={deleteMatchAction}
-                    fields={{ id: match.id }}
-                    size="sm"
-                    variant="danger"
-                    confirm={`Obrisati utakmicu i svih ${match.predictionCount} prognoza uz nju?`}
-                  >
-                    Obriši
-                  </ActionButton>
-                </div>
+                          <ActionButton
+                            action={deleteMatchAction}
+                            fields={{ id: match.id }}
+                            size="sm"
+                            variant="danger"
+                            confirm={`Obrisati utakmicu i svih ${match.predictionCount} prognoza uz nju?`}
+                          >
+                            Obriši
+                          </ActionButton>
+                        </div>
 
-                {resultId === match.id ? (
-                  <ActionForm
-                    action={setMatchResultAction}
-                    onSuccess={() => setResultId(null)}
-                    className="mt-3 flex flex-wrap items-end gap-2 rounded-xl border border-white/10 bg-white/4 p-3"
-                  >
-                    <input type="hidden" name="matchId" value={match.id} />
-                    <div className="w-20">
-                      <Field label={match.homeName} htmlFor={`h-${match.id}`}>
-                        <Input
-                          id={`h-${match.id}`}
-                          name="homeGoals"
-                          type="number"
-                          min={0}
-                          max={20}
-                          required
-                          defaultValue={match.result?.homeGoals ?? 0}
-                        />
-                      </Field>
-                    </div>
-                    <div className="w-20">
-                      <Field label={match.awayName} htmlFor={`a-${match.id}`}>
-                        <Input
-                          id={`a-${match.id}`}
-                          name="awayGoals"
-                          type="number"
-                          min={0}
-                          max={20}
-                          required
-                          defaultValue={match.result?.awayGoals ?? 0}
-                        />
-                      </Field>
-                    </div>
-                    <div className="min-w-48 flex-1">
-                      <Field label="Napomena" htmlFor={`n-${match.id}`} hint="Zapisuje se u trag promjena.">
-                        <Input id={`n-${match.id}`} name="note" maxLength={280} />
-                      </Field>
-                    </div>
-                    <SubmitButton size="sm" pendingLabel="Obračunavam...">
-                      Spremi i obračunaj
-                    </SubmitButton>
-                    <p className="w-full text-xs text-ink-faint">
-                      Spremanje odmah ponovno obračunava bodove i ljestvicu.
-                    </p>
-                  </ActionForm>
-                ) : null}
+                        {resultId === match.id ? (
+                          <ActionForm
+                            action={setMatchResultAction}
+                            onSuccess={() => setResultId(null)}
+                            className="mt-3 flex flex-wrap items-end gap-2 rounded-xl border border-white/10 bg-white/4 p-3"
+                          >
+                            <input type="hidden" name="matchId" value={match.id} />
+                            <div className="w-20">
+                              <Field label={match.homeName} htmlFor={`h-${match.id}`}>
+                                <Input
+                                  id={`h-${match.id}`}
+                                  name="homeGoals"
+                                  type="number"
+                                  min={0}
+                                  max={20}
+                                  required
+                                  defaultValue={match.result?.homeGoals ?? 0}
+                                />
+                              </Field>
+                            </div>
+                            <div className="w-20">
+                              <Field label={match.awayName} htmlFor={`a-${match.id}`}>
+                                <Input
+                                  id={`a-${match.id}`}
+                                  name="awayGoals"
+                                  type="number"
+                                  min={0}
+                                  max={20}
+                                  required
+                                  defaultValue={match.result?.awayGoals ?? 0}
+                                />
+                              </Field>
+                            </div>
+                            <div className="min-w-48 flex-1">
+                              <Field
+                                label="Napomena"
+                                htmlFor={`n-${match.id}`}
+                                hint="Zapisuje se u trag promjena."
+                              >
+                                <Input id={`n-${match.id}`} name="note" maxLength={280} />
+                              </Field>
+                            </div>
+                            <SubmitButton size="sm" pendingLabel="Obračunavam...">
+                              Spremi i obračunaj
+                            </SubmitButton>
+                            <p className="w-full text-xs text-ink-faint">
+                              Spremanje odmah ponovno obračunava bodove i ljestvicu.
+                            </p>
+                          </ActionForm>
+                        ) : null}
 
-                {editingId === match.id ? (
-                  <MatchForm
-                    match={match}
-                    seasonId={seasonId}
-                    competitions={competitions}
-                    teams={teams}
-                    onDone={() => setEditingId(null)}
-                  />
-                ) : null}
-              </li>
-            ))}
-          </ul>
+                        {editingId === match.id ? (
+                          <MatchForm
+                            match={match}
+                            seasonId={seasonId}
+                            competitions={competitions}
+                            teams={teams}
+                            onDone={() => setEditingId(null)}
+                          />
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ),
+            )}
+          </div>
         )}
       </Card>
     </div>

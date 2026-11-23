@@ -38,6 +38,7 @@ export default async function AdminMatchesPage() {
       matches={matches}
       seasonId={season.id}
       seasonName={season.name}
+      now={now.toISOString()}
       competitions={competitions.map((competition) => ({
         id: competition.id,
         name: competition.name,

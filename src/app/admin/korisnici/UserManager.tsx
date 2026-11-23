@@ -70,9 +70,9 @@ export function UserManager({ users, currentUserId }: { users: UserDto[]; curren
             <thead>
               <tr className="text-left text-[11px] uppercase tracking-wider text-ink-faint">
                 <th className="px-2 py-2 font-medium">Nadimak</th>
-                <th className="px-2 py-2 font-medium">Korisničko ime</th>
+                <th className="hidden px-2 py-2 font-medium sm:table-cell">Korisničko ime</th>
                 <th className="px-2 py-2 font-medium">Uloga</th>
-                <th className="px-2 py-2 font-medium">Zadnja prijava</th>
+                <th className="hidden px-2 py-2 font-medium sm:table-cell">Zadnja prijava</th>
                 <th className="px-2 py-2 text-right font-medium">Radnje</th>
               </tr>
             </thead>
@@ -87,9 +87,13 @@ export function UserManager({ users, currentUserId }: { users: UserDto[]; curren
                     {user.mustChangePassword ? (
                       <span className="ml-1.5 text-[10px] uppercase text-gold">reset</span>
                     ) : null}
+                    {/* Na mobitelu stupac korisnickog imena je skriven. */}
+                    <span className="block text-xs text-ink-faint sm:hidden">{user.username}</span>
                   </td>
 
-                  <td className="px-2 py-2.5 text-sm text-ink-muted">{user.username}</td>
+                  <td className="hidden px-2 py-2.5 text-sm text-ink-muted sm:table-cell">
+                    {user.username}
+                  </td>
 
                   <td className="px-2 py-2.5">
                     <span
@@ -104,7 +108,7 @@ export function UserManager({ users, currentUserId }: { users: UserDto[]; curren
                     </span>
                   </td>
 
-                  <td className="px-2 py-2.5 text-xs text-ink-faint">
+                  <td className="hidden px-2 py-2.5 text-xs text-ink-faint sm:table-cell">
                     {user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'nikad'}
                   </td>
 
