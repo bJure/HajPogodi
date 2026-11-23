@@ -1,22 +1,15 @@
 name: Cron tick
 
-# Poziva /api/cron/tick, koji sam odlucuje sto je na redu:
+# Rucno okidanje /api/cron/tick, koji sam odlucuje sto je na redu:
 #  - sinkronizacija rasporeda, najvise jednom dnevno
 #  - dohvat rezultata, samo dok je utakmica u prozoru rezultata
 #  - podsjetnik na zakljucavanje, jednom po utakmici
 #
-# VAZNO: raspored svakih 5 minuta je besplatan samo na JAVNOM repozitoriju.
-# Na privatnom repozitoriju svako pokretanje naplacuje se kao cijela minuta
-# (~8.640 minuta mjesecno, a besplatno je 2.000), pa u tom slucaju ostavi samo
-# dnevni posao ovdje i prebaci cesti dio na Cloudflare Worker
-# (vidi worker/cron-worker.js).
+# Redovni raspored vozi Cloudflare Worker (worker/cron-worker.js), jednom na
+# sat. Ovdje namjerno nema `schedule`: GitHub gasi zakazane workflowe nakon 60
+# dana bez commita, i tako je u listopadu 2026. stao sync rasporeda.
 
 on:
-  schedule:
-    # Dnevno u 06:00 UTC - sigurno prije bilo kojeg termina utakmice.
-    - cron: '0 6 * * *'
-    # Svakih 5 minuta - gotovo svaki poziv zavrsi bez posla i jednim upitom.
-    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 # Sprjecava da se dva pokretanja preklope ako je jedno sporo.

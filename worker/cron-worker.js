@@ -1,49 +1,38 @@
 /**
- * Cloudflare Worker cron - besplatna alternativa GitHub Actionsu.
+ * Cloudflare Worker cron - jedini raspored koji zove /api/cron/tick.
  *
- * Koristi ovo ako je repozitorij PRIVATAN: tamo se svako pokretanje Actions
- * workflowa naplacuje kao cijela minuta, pa raspored svakih 5 minuta probije
- * besplatnih 2.000 minuta mjesecno. Cloudflare Worker cron trigger nema takvo
- * ogranicenje.
+ * Zasto ne GitHub Actions: GitHub gasi zakazane workflowe nakon 60 dana bez
+ * commita u repozitoriju (`disabled_inactivity`). Tako je u listopadu 2026.
+ * stao sync rasporeda i utakmica je ostala na placeholderu od 12:00. Cloudflare
+ * cron trigger nema to ogranicenje i besplatan je.
  *
- * Postavljanje:
- *   1. npm create cloudflare@latest hajpogodi-cron -- --type=hello-world
- *   2. zamijeni src/index.js ovom datotekom, a wrangler.toml sadrzajem ispod
- *   3. npx wrangler secret put CRON_SECRET
- *   4. npx wrangler deploy
+ * Tick ide jednom na sat. Endpoint sam odlucuje sto je na redu; sat je dovoljno
+ * gust da uhvati podsjetnik (60 min prije pocetka) i prozor rezultata (105-300
+ * min nakon pocetka).
  *
- * wrangler.toml:
- *   name = "hajpogodi-cron"
- *   main = "src/index.js"
- *   compatibility_date = "2026-01-01"
+ * Postavljanje (iz mape worker/):
+ *   1. npx wrangler login
+ *   2. npx wrangler secret put CRON_SECRET   (ista vrijednost kao na Vercelu)
+ *   3. npx wrangler deploy
  *
- *   [triggers]
- *   crons = ["0 6 * * *", "*&#47;5 * * * *"]
- *
- *   [vars]
- *   APP_URL = "https://hajpogodi.vercel.app"
+ * Rucno okidanje: GitHub workflow "Cron tick" (workflow_dispatch).
  */
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(tick(env));
   },
 
-  // Rucno okidanje iz preglednika radi provjere da je Worker ziv.
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname !== '/tick') {
-      return new Response('hajpogodi-cron', { status: 200 });
-    }
-    const result = await tick(env);
-    return new Response(JSON.stringify(result), {
-      headers: { 'content-type': 'application/json' },
-    });
+  // Namjerno ne okida tick: URL workera je javan, a odgovor endpointa ne smije
+  // zavrsiti kod bilo koga tko ga pogodi.
+  async fetch() {
+    return new Response('hajpogodi-cron', { status: 200 });
   },
 };
 
 async function tick(env) {
   if (!env.APP_URL || !env.CRON_SECRET) {
-    return { ok: false, error: 'APP_URL ili CRON_SECRET nisu postavljeni' };
+    console.error('APP_URL ili CRON_SECRET nisu postavljeni');
+    return;
   }
 
   try {
@@ -52,11 +41,9 @@ async function tick(env) {
       headers: { 'x-cron-secret': env.CRON_SECRET },
     });
 
-    const body = await response.text();
-    console.log(`cron tick: HTTP ${response.status} ${body}`);
-    return { ok: response.ok, status: response.status, body };
+    // Samo status: detalji su u logu aplikacije na Vercelu.
+    console.log(`cron tick: HTTP ${response.status}`);
   } catch (error) {
     console.error('cron tick nije uspio', error);
-    return { ok: false, error: String(error) };
   }
 }

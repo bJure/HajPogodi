@@ -111,11 +111,15 @@ Test `tests/domain/envPlaceholders.test.ts` pada ako netko ikad vrati upotreblji
 
 `/api/cron/tick` sam odlučuje što je na redu, pa ga treba samo redovito pozivati.
 
-**Ako je repozitorij javan** → koristi `.github/workflows/cron-tick.yml`. Dodaj GitHub secrets `APP_URL` i `CRON_SECRET`. Gotovo.
+Redovni raspored vozi besplatni Cloudflare Worker, jednom na sat (`worker/wrangler.toml`). Iz mape `worker/`:
 
-**Ako je repozitorij privatan** → GitHub naplaćuje svako pokretanje kao cijelu minutu, a raspored svakih 5 minuta je ~8.640 pokretanja mjesečno naspram besplatnih 2.000. Zato:
-- ostavi u workflowu samo dnevni `0 6 * * *`, i
-- česti dio prebaci na besplatni Cloudflare Worker — upute su u `worker/cron-worker.js`.
+```bash
+npx wrangler login
+npx wrangler secret put CRON_SECRET
+npx wrangler deploy
+```
+
+GitHub Actions se namjerno ne koristi za raspored: zakazani workflow GitHub ugasi nakon 60 dana bez commita. `.github/workflows/cron-tick.yml` ostaje samo za ručno okidanje (secrets `APP_URL` i `CRON_SECRET`).
 
 Provjera da radi:
 
