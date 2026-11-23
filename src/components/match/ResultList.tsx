@@ -83,8 +83,15 @@ function ResultRow({ item }: { item: PredictionWithMatchDto }) {
         {formatShortDate(match.kickoffAt)}
       </span>
 
-      <span className="min-w-0 flex-1 truncate text-left text-sm text-ink">
-        {match.homeName} <span className="text-ink-faint">–</span> {match.awayName}
+      {/* Three letters per club ("Lok-Haj") so the score and both picks still fit
+          on a phone; the full pairing stays in the tooltip. */}
+      <span
+        title={`${match.homeName} – ${match.awayName}`}
+        className="min-w-0 flex-1 truncate text-left text-sm text-ink"
+      >
+        {match.homeName.slice(0, 3)}
+        <span className="text-ink-faint">-</span>
+        {match.awayName.slice(0, 3)}
       </span>
 
       {match.result ? (
