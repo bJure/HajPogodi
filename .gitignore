@@ -21,3 +21,8 @@ next-env.d.ts
 coverage/
 test-results/
 playwright-report/
+
+# Lokalni alati (Claude Code, skillovi)
+.claude/
+.agents/
+skills-lock.json
