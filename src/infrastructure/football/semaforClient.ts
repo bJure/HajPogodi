@@ -250,6 +250,11 @@ export async function listSemaforFixtures(
   );
 
   const fixtures = pages.flat();
+  // Hajduk is always in the HNL schedule, so an empty parse means the page was
+  // not the schedule (a redesign, or a bot-check page served with 200).
+  if (fixtures.length === 0) {
+    throw new Error('HNS semafor: stranica nema nijednu Hajdukovu utakmicu');
+  }
   logger.info({ count: fixtures.length }, 'HNS semafor raspored dohvacen');
   return fixtures;
 }

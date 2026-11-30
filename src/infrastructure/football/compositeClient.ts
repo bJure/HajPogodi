@@ -18,12 +18,30 @@ import { isEspnId, isSemaforId } from './providerIds';
 async function collect(
   source: string,
   load: () => Promise<FixtureDto[]>,
-): Promise<FixtureDto[]> {
+): Promise<{ fixtures: FixtureDto[]; failed: string | null }> {
   try {
-    return await load();
+    return { fixtures: await load(), failed: null };
   } catch (error) {
     logger.error({ err: error, source }, 'izvor rasporeda nije odgovorio');
-    return [];
+    return { fixtures: [], failed: source };
+  }
+}
+
+/**
+ * Thrown when at least one source failed. It still carries what the other
+ * source returned, so the sync can apply that half and then fail the job.
+ *
+ * Returning the partial list as if nothing happened is how the semafor outage
+ * of November 2026 went unnoticed for weeks: every sync reported SUCCESS while
+ * HNL kickoffs stayed frozen at their placeholders.
+ */
+export class PartialScheduleError extends Error {
+  constructor(
+    readonly fixtures: FixtureDto[],
+    readonly failedSources: string[],
+  ) {
+    super(`Izvor rasporeda nije odgovorio: ${failedSources.join(', ')}`);
+    this.name = 'PartialScheduleError';
   }
 }
 
@@ -34,11 +52,15 @@ export const compositeFootballApi: FootballApiPort = {
       collect('espn', () => listEspnFixtures()),
     ]);
 
-    const fixtures = [...domestic, ...european];
+    const fixtures = [...domestic.fixtures, ...european.fixtures];
     logger.info(
-      { domestic: domestic.length, european: european.length },
+      { domestic: domestic.fixtures.length, european: european.fixtures.length },
       'raspored spojen iz oba izvora',
     );
+
+    const failed = [domestic.failed, european.failed].filter((s): s is string => s !== null);
+    if (failed.length > 0) throw new PartialScheduleError(fixtures, failed);
+
     return fixtures;
   },
 

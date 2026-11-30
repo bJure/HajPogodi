@@ -17,6 +17,9 @@ import { recalculateAction } from './actions';
 export const metadata: Metadata = { title: 'Administracija' };
 export const dynamic = 'force-dynamic';
 
+/** A day plus slack for an hourly cron that missed a tick. */
+const SYNC_STALE_HOURS = 30;
+
 export default async function AdminOverviewPage() {
   const now = new Date();
   const season = await seasonRepository.findActive();
@@ -31,6 +34,10 @@ export default async function AdminOverviewPage() {
 
   const pending = matches.filter((m) => m.syncState === 'NEEDS_CONFIRMATION');
   const attention = matches.filter((m) => m.needsAttention);
+  // Sync is due once a day; `lastRun` counts only successful runs, so a stale
+  // one means either the cron stopped or a schedule source is failing.
+  const syncStale =
+    !lastSync || now.getTime() - lastSync.startedAt.getTime() > SYNC_STALE_HOURS * 60 * 60 * 1000;
 
   return (
     <div className="space-y-5">
@@ -47,6 +54,15 @@ export default async function AdminOverviewPage() {
             {pending.length === 1
               ? 'Jedna utakmica čeka potvrdu i nije vidljiva igračima.'
               : `${pending.length} utakmica čeka potvrdu i nije vidljivo igračima.`}
+          </p>
+        </Card>
+      ) : null}
+
+      {syncStale ? (
+        <Card className="border-danger/30 bg-danger/5">
+          <p className="text-sm text-danger">
+            Raspored se nije uspješno sinkronizirao više od {SYNC_STALE_HOURS} sati. Satnice HNL-a i
+            kupa možda nisu točne: provjeri ih ručno.
           </p>
         </Card>
       ) : null}

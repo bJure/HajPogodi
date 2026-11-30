@@ -4,7 +4,10 @@ import type { MatchRow } from '@/application/ports/repositories';
 import { scoreMatch } from '@/application/services/scoringService';
 import { logger } from '@/infrastructure/logging/logger';
 import { shortenTeamName } from '@/infrastructure/football/apiFootballClient';
-import { compositeFootballApi } from '@/infrastructure/football/compositeClient';
+import {
+  PartialScheduleError,
+  compositeFootballApi,
+} from '@/infrastructure/football/compositeClient';
 import {
   competitionRepository,
   matchRepository,
@@ -47,7 +50,17 @@ export async function runSyncFixtures(
     return { fetched: 0, created: 0, updated: 0, skipped: 0, resolved: 0 };
   }
 
-  const fixtures = await api.listSeasonFixtures(season.apiYear);
+  // A partial answer is still applied - the half that came back is correct -
+  // but the job fails afterwards so the outage shows up as FAILED, not SUCCESS.
+  let fixtures: FixtureDto[];
+  let partial: PartialScheduleError | null = null;
+  try {
+    fixtures = await api.listSeasonFixtures(season.apiYear);
+  } catch (error) {
+    if (!(error instanceof PartialScheduleError)) throw error;
+    partial = error;
+    fixtures = error.fixtures;
+  }
   logger.info({ seasonId: season.id, fetched: fixtures.length }, 'raspored dohvacen');
 
   let created = 0;
@@ -117,6 +130,7 @@ export async function runSyncFixtures(
 
   const summary = { fetched: fixtures.length, created, updated, skipped, resolved };
   logger.info(summary, 'sinkronizacija rasporeda gotova');
+  if (partial) throw partial;
   return summary;
 }
 
