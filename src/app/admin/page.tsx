@@ -97,8 +97,8 @@ export default async function AdminOverviewPage() {
             </div>
 
             <p className="text-xs text-ink-faint">
-              Raspored dolazi s HNS semafora (HNL i kup) i ESPN-a (europska natjecanja). Nijedan
-              ne traži ključ. Utakmice se uvijek mogu unijeti i ručno.
+              Raspored i rezultati dolaze s Goal-API-ja (HNL, kup i europska natjecanja).
+              Utakmice se uvijek mogu unijeti i ručno.
             </p>
 
             <dl className="space-y-1.5 border-t border-white/8 pt-3 text-xs">

@@ -4,10 +4,7 @@ import type { MatchRow } from '@/application/ports/repositories';
 import { scoreMatch } from '@/application/services/scoringService';
 import { logger } from '@/infrastructure/logging/logger';
 import { shortenTeamName } from '@/infrastructure/football/apiFootballClient';
-import {
-  PartialScheduleError,
-  compositeFootballApi,
-} from '@/infrastructure/football/compositeClient';
+import { goalApiClient } from '@/infrastructure/football/goalApiClient';
 import {
   competitionRepository,
   matchRepository,
@@ -42,7 +39,7 @@ export interface SyncFixturesSummary {
 const OVERRIDABLE = ['kickoffAt', 'competitionId', 'opponentId', 'isHome', 'round', 'venue'] as const;
 
 export async function runSyncFixtures(
-  api: FootballApiPort = compositeFootballApi,
+  api: FootballApiPort = goalApiClient,
 ): Promise<SyncFixturesSummary> {
   const season = await seasonRepository.findActive();
   if (!season) {
@@ -50,17 +47,7 @@ export async function runSyncFixtures(
     return { fetched: 0, created: 0, updated: 0, skipped: 0, resolved: 0 };
   }
 
-  // A partial answer is still applied - the half that came back is correct -
-  // but the job fails afterwards so the outage shows up as FAILED, not SUCCESS.
-  let fixtures: FixtureDto[];
-  let partial: PartialScheduleError | null = null;
-  try {
-    fixtures = await api.listSeasonFixtures(season.apiYear);
-  } catch (error) {
-    if (!(error instanceof PartialScheduleError)) throw error;
-    partial = error;
-    fixtures = error.fixtures;
-  }
+  const fixtures = await api.listSeasonFixtures(season.apiYear);
   logger.info({ seasonId: season.id, fetched: fixtures.length }, 'raspored dohvacen');
 
   let created = 0;
@@ -130,7 +117,6 @@ export async function runSyncFixtures(
 
   const summary = { fetched: fixtures.length, created, updated, skipped, resolved };
   logger.info(summary, 'sinkronizacija rasporeda gotova');
-  if (partial) throw partial;
   return summary;
 }
 

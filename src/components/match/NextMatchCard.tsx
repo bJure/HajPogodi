@@ -97,7 +97,7 @@ export function NextMatchCard({ initial }: { initial: NextMatchPayload }) {
 }
 
 function TeamBadge({ name, logoUrl }: { name: string; logoUrl: string | null }) {
-  // Crests are hotlinked from HNS and ESPN, so a moved file or a tightened CSP
+  // Crests are hotlinked from the provider, so a moved file or a tightened CSP
   // shows a broken image rather than nothing. Falling back to the lettermark
   // keeps the badge looking deliberate either way.
   const [failed, setFailed] = useState(false);

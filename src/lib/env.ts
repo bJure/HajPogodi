@@ -53,6 +53,7 @@ const envSchema = z.object({
     .min(16, 'CRON_SECRET mora imati barem 16 znakova')
     .refine(notPlaceholder, placeholderMessage('CRON_SECRET')),
 
+  GOAL_API_KEY: z.string().default(''),
   API_FOOTBALL_KEY: z.string().default(''),
   API_FOOTBALL_TEAM_ID: z.coerce.number().int().positive().default(620),
 

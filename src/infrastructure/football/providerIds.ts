@@ -1,62 +1,50 @@
 import 'server-only';
 
 /**
- * Id namespacing across football data providers.
+ * Id mapping for Goal-API, the single schedule source since December 2026.
  *
- * Matches and teams are stored under the provider's own numeric ids, which was
- * safe while a single provider supplied everything. With two sources the raw
- * ids collide: ESPN team 489 is Hajduk, HNS club 489 is somebody else entirely,
- * and `upsertByApiTeamId` would happily merge the two into one club.
+ * Our columns (`apiFootballFixtureId`, `apiFootballTeamId`,
+ * `apiFootballLeagueId`) are Prisma `Int`, i.e. Postgres INT4. Goal-API ids do
+ * not fit that as they are:
+ *  - fixtures carry a numeric `apiId` (~8.5e5), which is used directly;
+ *  - teams and leagues only expose cuid strings, which are hashed.
  *
- * ESPN ids are therefore shifted into a band above every id HNS issues, and the
- * band doubles as the routing rule - the poller reads the band off a stored id
- * to know which provider to ask. HNS ids are left as they are, so there is only
- * ever one offset to reason about.
- *
- * The band has to respect the column type: `apiFootballFixtureId` is a Prisma
- * `Int`, so Postgres stores INT4 and anything past 2_147_483_647 fails on
- * write. With the band at 1e9, ESPN's current ids (~4.0e8) land near 1.4e9 and
- * roughly 7e8 of headroom is left.
+ * Every value is shifted into a band of its own. Rows synced from the earlier
+ * providers (HNS semafor below 1e9, ESPN at 1e9 + id, ESPN reaching ~1.41e9)
+ * keep their old ids, and the band guarantees a Goal-API id can never land on
+ * one of them and silently merge two different matches or clubs.
  */
-export const PROVIDER_BAND = 1_000_000_000;
+export const GOAL_BAND = 1_500_000_000;
 
 /** Largest value an INT4 column accepts. */
 const INT4_MAX = 2_147_483_647;
 
-function assertFits(raw: number, provider: string): void {
+/** Room above the band; keeps every hashed id inside INT4. */
+const HASH_SPACE = INT4_MAX - GOAL_BAND;
+
+export function goalFixtureId(apiId: string | number): number {
+  const raw = typeof apiId === 'number' ? apiId : Number.parseInt(apiId, 10);
   if (!Number.isInteger(raw) || raw < 0) {
-    throw new Error(`${provider}: id nije prirodan broj (${raw})`);
+    throw new Error(`goal-api: id utakmice nije prirodan broj (${apiId})`);
   }
-  // Loud on the way in beats a misrouted poll or a silent overflow later.
-  if (raw >= PROVIDER_BAND) {
-    throw new Error(`${provider}: id ${raw} je prerastao raspon od ${PROVIDER_BAND}`);
-  }
-}
-
-/** HNS semafor keeps its own ids; the band is reserved for the other provider. */
-export function toSemaforId(raw: number): number {
-  assertFits(raw, 'semafor');
-  return raw;
-}
-
-export function toEspnId(raw: number): number {
-  assertFits(raw, 'espn');
-  const banded = PROVIDER_BAND + raw;
+  const banded = GOAL_BAND + raw;
+  // Loud on the way in beats a Postgres conversion error mid-sync.
   if (banded > INT4_MAX) {
-    throw new Error(`espn: id ${banded} ne stane u INT4 stupac`);
+    throw new Error(`goal-api: id ${banded} ne stane u INT4 stupac`);
   }
   return banded;
 }
 
-export function isEspnId(id: number): boolean {
-  return id >= PROVIDER_BAND;
-}
-
-export function isSemaforId(id: number): boolean {
-  return id >= 0 && id < PROVIDER_BAND;
-}
-
-/** Strips the band so the id can be sent back to the provider it came from. */
-export function stripBand(id: number): number {
-  return isEspnId(id) ? id - PROVIDER_BAND : id;
+/**
+ * Stable int for a Goal-API cuid (teams, leagues). FNV-1a: deterministic across
+ * runs and runtimes, which is the whole requirement - the same club must map to
+ * the same row on every sync.
+ */
+export function goalHashId(cuid: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < cuid.length; i += 1) {
+    hash ^= cuid.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return GOAL_BAND + (hash % HASH_SPACE);
 }
